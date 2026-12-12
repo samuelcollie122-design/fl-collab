@@ -2,9 +2,9 @@
 //  - installedKeys(): what plugins FL Studio knows are installed on this PC (from its plugin database)
 //  - projectPlugins(): which third-party plugins an .flp uses
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { readPlugins } = require('./flp');
+const { flUserDir } = require('./flpaths');
 
 const pluginKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 // Our own streaming plugin passes audio through unchanged, so a song never needs it.
@@ -40,7 +40,7 @@ function scanFolder(dir, keys, depth = 0, budget = { n: 20000 }) {
 }
 
 function pluginDbDir() {
-  return path.join(os.homedir(), 'Documents', 'Image-Line', 'FL Studio', 'Presets', 'Plugin database', 'Installed');
+  return path.join(flUserDir(), 'Presets', 'Plugin database', 'Installed');
 }
 
 /** Names FL uses for every installed plugin (display name, file name), normalised. */

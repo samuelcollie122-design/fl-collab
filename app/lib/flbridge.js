@@ -1,15 +1,15 @@
 // Follow-along: runs flmidi (which creates the "FL Collab" MIDI port), decodes the state the
 // FL Collab script in FL Studio sends through it, and emits it as 'state' events.
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { spawn } = require('child_process');
+const { flUserDir } = require('./flpaths');
 
 const REQUEST_FULL = 'f07d467f52f7';
 
 function hardwareDir() {
-  return path.join(os.homedir(), 'Documents', 'Image-Line', 'FL Studio', 'Settings', 'Hardware', 'FL Collab');
+  return path.join(flUserDir(), 'Settings', 'Hardware', 'FL Collab');
 }
 
 class FLBridge extends EventEmitter {
@@ -47,7 +47,7 @@ class FLBridge extends EventEmitter {
       }
     });
     child.stderr.on('data', (d) => (err += d));
-    child.on('exit', (code) => {
+    child.on('close', (code) => { // 'close' waits for stderr, so the error message is complete
       this.child = null;
       this.ready = false;
       this.error = code ? (err.trim().split('\n').pop() || `exit ${code}`).replace(/^flmidi: /, '') : null;
