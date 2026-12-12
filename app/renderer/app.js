@@ -216,6 +216,9 @@ $('list').addEventListener('change', (e) => {
 });
 
 // ---- Rendering ----
+// Plugins a song needs: FL Collab's own Stream Out plugin passes audio through, so it doesn't count.
+const songPlugins = (v) => (v && v.plugins ? v.plugins.filter((pl) => pl.name.toLowerCase().replace(/[^a-z0-9]/g, '') !== 'flcollabstreamout') : []);
+
 function myMissing(p) {
   const pc = S.pluginCheck && S.pluginCheck[p.id];
   return (pc && pc.missing[S.me]) || [];
@@ -224,7 +227,7 @@ function myMissing(p) {
 function pluginTable(p, latest) {
   const pc = (S.pluginCheck && S.pluginCheck[p.id]) || { missing: {} };
   const people = Object.keys(pc.missing).sort((a, b) => (a === S.me ? -1 : b === S.me ? 1 : a.localeCompare(b)));
-  const rows = (latest.plugins || [])
+  const rows = songPlugins(latest)
     .map((pl) => {
       const cells = people
         .map((u) => (pc.missing[u].includes(pl.name) ? '<td class="no" title="Not installed">✗</td>' : '<td class="ok">✓</td>'))
@@ -310,8 +313,8 @@ function card(p) {
   actions += `<span class="spacer"></span>`;
   if (busy) actions += `<span class="busy">${esc(busy)}</span>`;
   if (L.hasLocal) actions += `<button class="ghost" data-act="showFolder" data-id="${p.id}">Folder</button>`;
-  if (latest && latest.plugins && latest.plugins.length) {
-    actions += `<button class="ghost" data-act="plugins" data-id="${p.id}">🔌 Plugins (${latest.plugins.length})</button>`;
+  if (songPlugins(latest).length) {
+    actions += `<button class="ghost" data-act="plugins" data-id="${p.id}">🔌 Plugins (${songPlugins(latest).length})</button>`;
   }
   actions += `<button class="ghost" data-act="history" data-id="${p.id}">History (${p.versions.length})</button>`;
 
@@ -336,7 +339,7 @@ function card(p) {
     <div class="card-head"><h3>${esc(p.name)}</h3>${badge}</div>
     <div class="meta">${meta}${flags.length ? ' · ' + flags.join(' · ') : ''}</div>
     <div class="actions">${actions}</div>
-    ${ui.plugins.has(p.id) && latest && latest.plugins ? pluginTable(p, latest) : ''}
+    ${ui.plugins.has(p.id) && songPlugins(latest).length ? pluginTable(p, latest) : ''}
     ${history}
   </div>`;
 }

@@ -12,7 +12,14 @@
 
 namespace
 {
-constexpr int kPort = 47820;
+constexpr int kDefaultPort = 47820;
+
+// Same override as the app (FLCOLLAB_AUDIO_PORT), mainly for testing next to a running copy.
+static int audioPort()
+{
+    const auto v = juce::SystemStats::getEnvironmentVariable ("FLCOLLAB_AUDIO_PORT", {}).getIntValue();
+    return v > 0 && v < 65536 ? v : kDefaultPort;
+}
 constexpr int kFifoFrames = 48000; // ~1 s of stereo audio
 }
 
@@ -26,8 +33,10 @@ public:
 
     void configure (double sampleRate)
     {
-        rate.store ((int) sampleRate);
-        reconnect.store (true);
+        // FL calls prepareToPlay often (loading a project, changing audio settings...).
+        // Only reconnect when the sample rate in our header would actually change.
+        if (rate.exchange ((int) sampleRate) != (int) sampleRate)
+            reconnect.store (true);
     }
 
     // Called on the audio thread. All-or-nothing write; drops the block if the FIFO is full.
@@ -67,12 +76,18 @@ public:
 
         while (! threadShouldExit())
         {
-            if (socket == nullptr || reconnect.exchange (false))
+            if (rate.load() <= 0) // not prepared yet: the header needs the sample rate
+            {
+                wait (50);
+                continue;
+            }
+            const bool settingsChanged = reconnect.exchange (false); // always clear it, also on the first connect
+            if (socket == nullptr || settingsChanged)
             {
                 connected.store (false);
                 socket.reset();
                 auto s = std::make_unique<juce::StreamingSocket>();
-                if (! s->connect ("127.0.0.1", kPort, 300) || ! sendHeader (*s))
+                if (! s->connect ("127.0.0.1", audioPort(), 300) || ! sendHeader (*s))
                 {
                     wait (1000);
                     continue;
@@ -129,7 +144,7 @@ private:
     juce::AbstractFifo fifo { kFifoFrames * 2 };
     std::vector<float> data = std::vector<float> ((size_t) kFifoFrames * 2);
     std::unique_ptr<juce::StreamingSocket> socket;
-    std::atomic<int> rate { 44100 };
+    std::atomic<int> rate { 0 }; // set by prepareToPlay
     std::atomic<bool> reconnect { false };
     std::atomic<bool> connected { false };
     std::atomic<int64_t> dropped { 0 };

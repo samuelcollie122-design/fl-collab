@@ -1,7 +1,7 @@
 {
   "name": "fl-collab",
   "productName": "FL Collab",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Pass-the-project companion app for FL Studio: share projects, previews, comments, live streams",
   "main": "main.js",

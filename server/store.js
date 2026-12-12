@@ -24,6 +24,8 @@ function sniffAudio(buf) {
 
 // "Serum 2", "Serum2" and "serum-2" all become "serum2".
 const pluginKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// FL Collab's own Stream Out plugin only passes audio through, so a song never needs it.
+const isOwnPlugin = (pl) => pluginKey(pl.name) === 'flcollabstreamout' || pluginKey(pl.file) === 'flcollabstreamout';
 
 function hasPlugin(set, keys, pl) {
   const name = pluginKey(pl.name);
@@ -217,7 +219,7 @@ class Store {
     const { project, version } = this.version(id, n);
     const holder = project.lock ? project.lock.holder : null;
     if (holder !== user && version.by !== user) throw httpError(403, 'Not allowed');
-    version.plugins = plugins;
+    version.plugins = plugins.filter((pl) => !isOwnPlugin(pl));
     this.save();
     return { project, version };
   }
@@ -238,7 +240,7 @@ class Store {
       const missing = {};
       for (const [user, { keys }] of Object.entries(known)) {
         const set = new Set(keys);
-        missing[user] = v.plugins.filter((pl) => !hasPlugin(set, keys, pl)).map((pl) => pl.name);
+        missing[user] = v.plugins.filter((pl) => !isOwnPlugin(pl) && !hasPlugin(set, keys, pl)).map((pl) => pl.name);
       }
       out[p.id] = { n: v.n, missing };
     }

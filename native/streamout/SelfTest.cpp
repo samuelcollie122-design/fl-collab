@@ -60,6 +60,9 @@ int main (int argc, char* argv[])
             buf.setSample (0, i, v);
             buf.setSample (1, i, v);
         }
+        // FL calls prepareToPlay again from time to time with the same settings; that must not reconnect.
+        if (b > 0 && b % 100 == 0)
+            plugin->prepareToPlay (sr, block);
         plugin->processBlock (buf, midi);
         for (int i = 0; i < block; ++i)
             if (buf.getSample (0, i) != expected[(size_t) i] || buf.getSample (1, i) != expected[(size_t) i])

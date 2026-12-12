@@ -20,6 +20,8 @@ class AudioIntake extends EventEmitter {
     this.conns = new Set(); // { sock, source, rate, channels }
     this.server = null;
     this.listening = false;
+    this.announced = {}; // source -> true once "connected" was logged
+    this.offTimers = {}; // source -> timer that logs "disconnected" unless it comes back
   }
 
   start() {
@@ -59,7 +61,11 @@ class AudioIntake extends EventEmitter {
         buf = c.header.subarray(12);
         c.header = null;
         this.conns.add(c);
-        this.log(c.source === 'plugin' ? 'Stream Out plugin connected' : 'Capturing FL Studio audio');
+        clearTimeout(this.offTimers[c.source]);
+        if (!this.announced[c.source]) {
+          this.announced[c.source] = true;
+          this.log(c.source === 'plugin' ? 'Stream Out plugin connected' : 'Capturing FL Studio audio');
+        }
         this.emit('status');
       }
       if (this.active() !== c) return; // a better source is connected; ignore this one
@@ -76,8 +82,14 @@ class AudioIntake extends EventEmitter {
     const gone = () => {
       clearTimeout(timeout);
       if (this.conns.delete(c)) {
-        this.log(c.source === 'plugin' ? 'Stream Out plugin disconnected' : 'Stopped capturing FL Studio audio');
         this.emit('status');
+        // Quick reconnects (FL re-preparing the plugin) aren't worth a message.
+        clearTimeout(this.offTimers[c.source]);
+        this.offTimers[c.source] = setTimeout(() => {
+          if ([...this.conns].some((x) => x.source === c.source)) return;
+          this.announced[c.source] = false;
+          this.log(c.source === 'plugin' ? 'Stream Out plugin disconnected' : 'Stopped capturing FL Studio audio');
+        }, 3000);
       }
     };
     sock.on('close', gone);
