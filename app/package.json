@@ -1,7 +1,7 @@
 {
   "name": "fl-collab",
   "productName": "FL Collab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Pass-the-project companion app for FL Studio: share projects, previews, comments, live streams",
   "main": "main.js",
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "adm-zip": "^0.6.1",
+    "express": "^5.3.0",
     "ws": "^8.23.2"
   },
   "devDependencies": {
@@ -33,7 +34,15 @@
       "package.json",
       "lib/**",
       "renderer/**",
-      "fl-script/**"
+      "fl-script/**",
+      {
+        "from": "../server",
+        "to": "server",
+        "filter": [
+          "server.js",
+          "store.js"
+        ]
+      }
     ],
     "asarUnpack": [
       "fl-script/**"

@@ -1,6 +1,7 @@
 // Electron main process: settings, server connection, sync engine, window.
-const { app, BrowserWindow, ipcMain, dialog, shell, Notification, desktopCapturer, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Notification, desktopCapturer, session, clipboard } = require('electron');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const WebSocket = require('ws');
 const { Api } = require('./lib/api');
@@ -28,6 +29,11 @@ let intake = null;
 let capture = null;
 let pcmWanted = false;
 let pendingSource = null; // { id, systemAudio } for the next getDisplayMedia call
+let hosted = null; // the server, when this PC hosts it: { port, dataDir, key, close }
+let hostError = null;
+
+const DOWNLOAD_URL = 'https://github.com/samuelcollie122-design/fl-collab/releases/latest';
+const DEFAULT_HOST_PORT = 8787;
 
 function loadConfig() {
   try {
@@ -39,6 +45,75 @@ function loadConfig() {
 
 function defaultWorkspace() {
   return path.join(app.getPath('documents'), 'FL Collab');
+}
+
+// ---- Hosting the server on this PC ----
+function defaultServerData() {
+  return path.join(app.getPath('documents'), 'FL Collab Server');
+}
+
+function serverModule() {
+  // Packaged: bundled inside the app as server/. From source: the repo's server/ folder.
+  const file = [path.join(__dirname, 'server', 'server.js'), path.join(__dirname, '..', 'server', 'server.js')].find((f) =>
+    fs.existsSync(f)
+  );
+  if (!file) throw new Error('The server is missing from this copy of FL Collab');
+  return require(file);
+}
+
+async function startHosting(cfg) {
+  const port = cfg.hostPort || DEFAULT_HOST_PORT;
+  const dataDir = cfg.hostDataDir || defaultServerData();
+  if (hosted && hosted.port === port && hosted.key === cfg.groupKey && hosted.dataDir === dataDir) return;
+  await stopHosting();
+  try {
+    const s = await serverModule().startServer({ port, groupKey: cfg.groupKey, dataDir });
+    hosted = { ...s, key: cfg.groupKey };
+    hostError = null;
+    log(`Hosting the server on port ${s.port}. Songs are stored in ${s.dataDir}`);
+  } catch (e) {
+    hostError =
+      e.code === 'EADDRINUSE'
+        ? `Port ${port} is already in use. Is another FL Collab server already running on this PC?`
+        : e.message;
+    push();
+    throw new Error(hostError);
+  }
+  push();
+}
+
+async function stopHosting() {
+  if (!hosted) return;
+  const h = hosted;
+  hosted = null;
+  await h.close();
+}
+
+/** Addresses friends can use to reach this PC, best first (Tailscale, then home network). */
+function hostAddresses(port) {
+  const out = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family !== 'IPv4' || a.internal || a.address.startsWith('169.254.')) continue;
+      const tailscale = /tailscale/i.test(name) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address);
+      const lan = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address);
+      out.push({ url: `http://${a.address}:${port}`, kind: tailscale ? 'tailscale' : lan ? 'lan' : 'other', name });
+    }
+  }
+  const rank = { tailscale: 0, lan: 1, other: 2 };
+  return out.sort((x, y) => rank[x.kind] - rank[y.kind]);
+}
+
+function hostingState() {
+  if (!config || !config.host) return null;
+  const port = hosted ? hosted.port : config.hostPort || DEFAULT_HOST_PORT;
+  return {
+    running: !!hosted,
+    error: hostError,
+    port,
+    dataDir: hosted ? hosted.dataDir : config.hostDataDir || defaultServerData(),
+    addresses: hostAddresses(port),
+  };
 }
 
 function log(text, level = 'info') {
@@ -62,6 +137,7 @@ function push() {
     pluginCheck: state.pluginCheck,
     follow: Object.values(state.follow),
     flBridge: bridge ? bridge.status() : null,
+    hosting: hostingState(),
     myFollow: bridge && bridge.connected() ? bridge.state : null,
     audio: intake
       ? { ...intake.status(), captureAvailable: capture.available(), captureError: capture.lastError }
@@ -250,6 +326,26 @@ const actions = {
     log(`Installed the FL Collab script in ${dest}`);
     push();
   },
+  async copyInvite({ url }) {
+    if (!config || !config.host) throw new Error('You are not hosting the server');
+    const text = [
+      'Join my FL Collab group!',
+      `1. Install FL Collab: ${DOWNLOAD_URL}`,
+      '2. Open it and enter:',
+      `   Server address: ${url}`,
+      `   Group key: ${config.groupKey}`,
+    ].join('\n');
+    clipboard.writeText(text);
+    log('Invite copied. Paste it to your friends.');
+  },
+  async showServerData() {
+    const h = hostingState();
+    if (h) shell.openPath(h.dataDir);
+  },
+  async restartHosting() {
+    await startHosting(config);
+    connect();
+  },
   async rescanPlugins() {
     await scanPlugins(true);
   },
@@ -283,9 +379,13 @@ ipcMain.handle('getConfig', () => ({
 }));
 
 ipcMain.handle('saveConfig', async (e, c) => {
+  const host = !!c.host;
+  const hostPort = (config && config.hostPort) || DEFAULT_HOST_PORT;
   const next = {
     ...(config || {}),
-    serverUrl: String(c.serverUrl || '').trim(),
+    host,
+    hostPort,
+    serverUrl: host ? `http://localhost:${hostPort}` : String(c.serverUrl || '').trim(),
     groupKey: String(c.groupKey || ''),
     name: String(c.name || '').trim().slice(0, 40),
     workspace: String(c.workspace || '').trim() || defaultWorkspace(),
@@ -294,7 +394,10 @@ ipcMain.handle('saveConfig', async (e, c) => {
   if (next.flPath && !fs.existsSync(next.flPath)) throw new Error('FL Studio was not found at that location');
   if (!/^https?:\/\/.+/i.test(next.serverUrl)) throw new Error('Server address must start with http:// or https://');
   if (!next.name) throw new Error('Pick a display name');
-  if (!next.groupKey) throw new Error('Enter your group key');
+  if (!next.groupKey) throw new Error(host ? 'Pick a group key (your friends will type it in)' : 'Enter your group key');
+  if (host && next.groupKey.length < 8) throw new Error('Use a group key of at least 8 characters, so strangers can\'t guess it');
+  if (host) await startHosting(next);
+  else await stopHosting();
   // Check the key before saving.
   const test = new Api(next);
   await test.listProjects();
@@ -475,7 +578,11 @@ app.whenReady().then(() => {
   setupBridge();
   setupDisplayMedia();
   createWindow();
-  if (config) connect();
+  if (config && config.host) {
+    startHosting(config)
+      .catch((e) => log(`Couldn't start the server: ${e.message}`, 'error'))
+      .finally(connect);
+  } else if (config) connect();
 });
 
 app.on('window-all-closed', () => {
@@ -483,5 +590,5 @@ app.on('window-all-closed', () => {
   if (intake) intake.stop();
   if (bridge) bridge.stop();
   disconnect();
-  app.quit();
+  stopHosting().finally(() => app.quit());
 });

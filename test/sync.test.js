@@ -405,6 +405,20 @@ async function main() {
       late.close();
     });
 
+    await step('hosting from the app: startServer() runs in-process, checks the key, and closes cleanly', async () => {
+      const { startServer } = require('../server/server.js');
+      const dir = path.join(tmp, 'hosted');
+      const h = await startServer({ port: 0, groupKey: 'host-key-123', dataDir: dir });
+      const hostApi = new Api({ serverUrl: `http://127.0.0.1:${h.port}`, groupKey: 'host-key-123', name: 'Host' });
+      assert.deepStrictEqual(await hostApi.listProjects(), []);
+      const bad = new Api({ serverUrl: `http://127.0.0.1:${h.port}`, groupKey: 'wrong', name: 'X' });
+      await assert.rejects(bad.listProjects(), /key/i);
+      await assert.rejects(startServer({ port: h.port, groupKey: 'k', dataDir: dir }), (e) => e.code === 'EADDRINUSE');
+      await h.close();
+      await assert.rejects(hostApi.listProjects());
+      assert.throws(() => startServer({ port: 0 }), /group key/);
+    });
+
     kim.sync.stopAll();
     sam.sync.stopAll();
     alex.sync.stopAll();

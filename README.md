@@ -18,15 +18,30 @@ FL Collab is an independent project. It is not made by or affiliated with Image-
 3. On **Choose what to install**, keep **Stream Out plugin** ticked if you want to stream FL's sound
    when you Go Live. It goes into `C:\Program Files\Common Files\VST3`; in FL, open
    **Options → Manage plugins** and click **Find plugins** once.
-4. Open FL Collab and enter your name, the server address and the group key you got from whoever
-   runs the server (see below).
+4. Open FL Collab and enter your name.
+   - **If you're the host** (one person per group): tick **Host the server on this PC**, click
+     **Make one** for a group key, then **Start server & connect**. Click **Copy invite** in the
+     "You're hosting" box and paste it to your friends.
+   - **Everyone else:** enter the server address and group key from the host's invite.
 
 Optional: for follow-along, also install **loopMIDI** (free, from tobias-erichsen.de), then click
 **🎛 FL link** in FL Collab.
 
 Uninstalling (Windows Settings → Apps) removes the app and the plugin. Your projects folder is kept.
 
-One person in the group also runs the small sync server, described next.
+### Hosting
+
+The host's PC stores everyone's songs (in `Documents\FL Collab Server`; back this folder up) and
+friends can only connect while FL Collab is open there. The first time, Windows may ask whether to
+allow FL Collab on networks: click **Allow**.
+
+The "You're hosting" box lists the addresses friends can use. A home-network address (192.168…)
+only works for friends on the same Wi-Fi. For friends anywhere else, the easiest free option is
+**Tailscale**: the host and each friend install it and join the same tailnet, and a Tailscale address
+(100.…) appears in the box. Copy the invite for that one.
+
+The sections below are for running the server on its own (for example on an always-on PC or a
+cloud server) and for developers.
 
 ## What's here
 
@@ -38,7 +53,9 @@ One person in the group also runs the small sync server, described next.
 | `app/fl-script/` | The FL Studio script for follow-along. The app installs it for you. |
 | `test/` | Automated end-to-end test (two fake users passing a project around). |
 
-## 1. Start the server (one person)
+## 1. Run the server on its own (optional)
+
+Only needed if you don't want to host from the app. Needs Node.js. From the `fl-collab` folder, in PowerShell:
 
 ```powershell
 cd server

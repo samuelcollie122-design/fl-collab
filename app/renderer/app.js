@@ -31,6 +31,9 @@ async function showSetup(canCancel) {
   const c = await api.getConfig();
   const f = $('setupForm');
   for (const k of ['name', 'serverUrl', 'groupKey', 'workspace', 'flPath']) f.elements[k].value = c[k] || '';
+  f.elements.host.checked = !!c.host;
+  if (c.host) f.elements.serverUrl.value = '';
+  setupHostMode();
   f.elements.flPath.placeholder = c.flDetected || 'C:\\Program Files\\Image-Line\\FL Studio …\\FL64.exe';
   $('flHint').textContent = c.flDetected
     ? 'Leave empty to use the one found automatically.'
@@ -56,6 +59,70 @@ $('setupForm').addEventListener('submit', async (e) => {
   } finally {
     btn.disabled = false;
   }
+});
+
+function setupHostMode() {
+  const host = $('hostToggle').checked;
+  const f = $('setupForm');
+  $('serverUrlRow').hidden = host;
+  f.elements.serverUrl.required = !host;
+  $('genKey').hidden = !host;
+  $('keyHint').hidden = !host;
+  $('groupKey').type = host ? 'text' : 'password';
+  $('setupIntro').textContent = host
+    ? "FL Collab will run your group's server on this PC. Pick a group key, then send your friends the invite."
+    : 'Ask whoever hosts your group for the server address and the group key.';
+  f.querySelector('button[type=submit]').textContent = host ? 'Start server & connect' : 'Connect';
+}
+$('hostToggle').onchange = () => {
+  setupHostMode();
+  if ($('hostToggle').checked && !$('groupKey').value) $('genKey').click();
+};
+$('genKey').onclick = () => {
+  // e.g. "k7f2-9xqa-m3pd": easy to read out, hard to guess (60 bits).
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const r = crypto.getRandomValues(new Uint8Array(12));
+  const k = [...r].map((b) => abc[b % abc.length]).join('');
+  $('groupKey').value = `${k.slice(0, 4)}-${k.slice(4, 8)}-${k.slice(8)}`;
+};
+
+function renderHostBox() {
+  const h = S.hosting;
+  $('hostBox').hidden = !h;
+  if (!h) return;
+  const kinds = { tailscale: 'Tailscale (works for friends anywhere)', lan: 'Home network (same Wi-Fi only)', other: 'Other network' };
+  const addrs = h.addresses.length
+    ? h.addresses
+        .map(
+          (a, i) => `<li><code>${esc(a.url)}</code> <span class="muted">${kinds[a.kind]}</span>
+            <button class="${i === 0 ? 'primary' : 'ghost'} tiny" data-invite="${esc(a.url)}">Copy invite</button></li>`
+        )
+        .join('')
+    : '<li class="muted">No network found. Check your internet connection.</li>';
+  const noTailscale = !h.addresses.some((a) => a.kind === 'tailscale');
+  const html = h.running
+    ? `<h2>🖥 You're hosting</h2>
+       <p class="muted">Friends connect to one of these addresses with your group key. <b>Copy invite</b> copies both, plus the download link.</p>
+       <ul class="addrs">${addrs}</ul>
+       ${noTailscale ? '<p class="muted small">Friends not on your Wi-Fi? Install <b>Tailscale</b> (free) on your PC and theirs, then use the Tailscale address that appears here.</p>' : ''}
+       <p class="muted small">If Windows asks whether to allow FL Collab on networks, click <b>Allow</b>. Keep FL Collab open while friends work. <a href="#" id="serverData">Song storage folder</a></p>`
+    : `<h2>🖥 Server not running</h2><p class="error">${esc(h.error || 'Starting…')}</p>
+       <button class="primary tiny" id="retryHost">Try again</button>`;
+  if (html !== renderHostBox.last) $('hostBox').innerHTML = renderHostBox.last = html; // keep "Copied ✓" between updates
+}
+$('hostBox').addEventListener('click', (e) => {
+  const inv = e.target.closest('[data-invite]');
+  if (inv) {
+    api.action('copyInvite', { url: inv.dataset.invite }).then(() => {
+      inv.textContent = 'Copied ✓';
+      setTimeout(() => (inv.textContent = 'Copy invite'), 2000);
+    });
+  }
+  if (e.target.id === 'serverData') {
+    e.preventDefault();
+    api.action('showServerData');
+  }
+  if (e.target.id === 'retryHost') api.action('restartHosting').catch(() => {});
 });
 
 $('pickFolder').onclick = async () => {
@@ -276,6 +343,7 @@ function card(p) {
 
 function render() {
   if (!S) return;
+  renderHostBox();
   $('status').innerHTML = `<span class="dot ${S.connected ? 'on' : ''}"></span>${S.connected ? `Connected as <b>${esc(S.me)}</b>` : 'Offline'}`;
   $('online').innerHTML = S.online
     .map((u) => `<span class="avatar" title="${esc(u)} is online" style="background:${color(u)}">${esc(u[0].toUpperCase())}</span>`)

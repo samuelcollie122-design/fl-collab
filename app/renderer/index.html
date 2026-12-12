@@ -18,11 +18,17 @@
 
   <section id="setup" class="setup" hidden>
     <h1>Join your group</h1>
-    <p class="muted">Ask whoever runs the server for its address and the group key.</p>
+    <p class="muted" id="setupIntro">Ask whoever hosts your group for the server address and the group key.</p>
     <form id="setupForm">
       <label>Your name <input name="name" maxlength="40" placeholder="e.g. Sam" required></label>
-      <label>Server address <input name="serverUrl" placeholder="http://localhost:8787" required></label>
-      <label>Group key <input name="groupKey" type="password" required></label>
+      <label class="hostopt"><span class="toggle"><input type="checkbox" name="host" id="hostToggle"> <b>Host the server on this PC</b></span>
+        <small class="muted">One person in the group does this. Your PC stores everyone's songs, and friends can only connect while FL Collab is open here.</small>
+      </label>
+      <label id="serverUrlRow">Server address <input name="serverUrl" placeholder="http://100.101.102.103:8787" required></label>
+      <label>Group key
+        <span class="row"><input name="groupKey" id="groupKey" type="password" required autocomplete="off"><button type="button" class="ghost" id="genKey" hidden>Make one</button></span>
+        <small class="muted" id="keyHint" hidden>Friends type this in to join. Keep it private, like a password.</small>
+      </label>
       <label>Projects folder
         <span class="row"><input name="workspace" required><button type="button" class="ghost" id="pickFolder">Browse…</button></span>
       </label>
@@ -55,6 +61,7 @@
       <div id="list" class="list"></div>
     </section>
     <aside class="activity">
+      <div id="hostBox" class="hostbox" hidden></div>
       <h2>Activity</h2>
       <ul id="log"></ul>
     </aside>
