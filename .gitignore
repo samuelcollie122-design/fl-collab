@@ -1,0 +1,8 @@
+node_modules/
+app/dist/
+native/build/
+server/data/
+db.json
+files/
+*.log
+.flcollab.json

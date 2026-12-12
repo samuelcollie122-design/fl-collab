@@ -1,0 +1,77 @@
+{
+  "name": "fl-collab",
+  "productName": "FL Collab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pass-the-project companion app for FL Studio: share projects, previews, comments, live streams",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node ../test/sync.test.js",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "FL Collab",
+  "license": "AGPL-3.0-only",
+  "build": {
+    "appId": "com.flcollab.app",
+    "productName": "FL Collab",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "lib/**",
+      "renderer/**",
+      "fl-script/**"
+    ],
+    "asarUnpack": [
+      "fl-script/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../native/build/Release/flcapture.exe",
+        "to": "native/flcapture.exe"
+      },
+      {
+        "from": "../native/build/Release/flmidi.exe",
+        "to": "native/flmidi.exe"
+      },
+      {
+        "from": "../native/build/FLCollabStreamOut_artefacts/Release/VST3/FL Collab Stream Out.vst3",
+        "to": "plugin/FL Collab Stream Out.vst3"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
+      "artifactName": "FL-Collab-Setup-${version}.exe",
+      "shortcutName": "FL Collab",
+      "uninstallDisplayName": "FL Collab",
+      "createDesktopShortcut": true
+    }
+  }
+}

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src blob: mediastream:; img-src 'self' data:">
+  <title>FL Collab</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">◆</span> FL Collab</div>
+    <div class="status" id="status"></div>
+    <div class="online" id="online"></div>
+    <button class="ghost" id="flLinkBtn" hidden title="Follow-along: share what's happening in your FL Studio">🎛 FL link</button>
+    <button class="golive" id="goLiveBtn" hidden title="Stream your FL Studio screen and audio to the group">● Go Live</button>
+    <button class="ghost" id="settingsBtn" hidden>Settings</button>
+  </header>
+
+  <section id="setup" class="setup" hidden>
+    <h1>Join your group</h1>
+    <p class="muted">Ask whoever runs the server for its address and the group key.</p>
+    <form id="setupForm">
+      <label>Your name <input name="name" maxlength="40" placeholder="e.g. Sam" required></label>
+      <label>Server address <input name="serverUrl" placeholder="http://localhost:8787" required></label>
+      <label>Group key <input name="groupKey" type="password" required></label>
+      <label>Projects folder
+        <span class="row"><input name="workspace" required><button type="button" class="ghost" id="pickFolder">Browse…</button></span>
+      </label>
+      <label>FL Studio location (for MP3 previews)
+        <span class="row"><input name="flPath" id="flPath"><button type="button" class="ghost" id="pickFL">Browse…</button></span>
+        <small class="muted" id="flHint"></small>
+      </label>
+      <div class="row end">
+        <button type="button" class="ghost" id="cancelSetup" hidden>Cancel</button>
+        <button type="submit" class="primary">Connect</button>
+      </div>
+      <p class="error" id="setupError"></p>
+    </form>
+  </section>
+
+  <main id="main" class="main" hidden>
+    <section class="projects">
+      <div class="toolbar">
+        <h2>Projects</h2>
+        <label class="toggle"><input type="checkbox" id="autoUpload"> Auto-upload when I save</label>
+        <label class="toggle" title="Renders an MP3 of each version you upload. FL Studio has to be closed for this, so it waits until you close it."><input type="checkbox" id="autoPreview"> Make MP3 previews</label>
+        <button class="primary" id="newBtn">+ Share a project</button>
+      </div>
+      <form id="newForm" class="newform" hidden>
+        <input id="newName" maxlength="40" placeholder="Project name (leave empty to use the file name)">
+        <button type="submit" class="primary">Pick .flp file…</button>
+        <button type="button" class="ghost" id="newCancel">Cancel</button>
+      </form>
+      <div id="liveNow" class="livenow"></div>
+      <div id="list" class="list"></div>
+    </section>
+    <aside class="activity">
+      <h2>Activity</h2>
+      <ul id="log"></ul>
+    </aside>
+  </main>
+
+  <section id="livePanel" class="livepanel" hidden>
+    <div class="live-main">
+      <div class="live-head">
+        <span class="onair">● LIVE</span>
+        <b id="liveTitle"></b>
+        <span class="muted" id="liveViewers"></span>
+        <span class="spacer"></span>
+        <button class="danger" id="liveClose">Stop</button>
+      </div>
+      <div class="live-video">
+        <video id="liveVideo" autoplay playsinline></video>
+        <div id="liveOverlay" class="live-overlay"></div>
+        <div id="reactLayer" class="react-layer"></div>
+      </div>
+      <div class="live-bar" id="hostBar">
+        <span id="audioStatus" class="audio-status"></span>
+        <span class="meter"><span id="meterFill"></span></span>
+      </div>
+      <div class="live-bar" id="viewerBar">
+        <label class="vol">🔊 <input type="range" id="liveVol" min="0" max="1" step="0.01" value="1"></label>
+        <span class="reacts" id="reactBtns"></span>
+        <span class="follow-strip" id="followStrip"></span>
+      </div>
+    </div>
+    <aside class="live-chat">
+      <h2>Chat</h2>
+      <ul id="chatLog"></ul>
+      <form id="chatForm"><input id="chatInput" maxlength="500" placeholder="Say something…" autocomplete="off"><button class="primary">Send</button></form>
+    </aside>
+  </section>
+
+  <div id="picker" class="modal" hidden>
+    <div class="modal-box">
+      <h2>What should your friends see?</h2>
+      <p class="muted">Pick the FL Studio window. Only that window is shared.</p>
+      <div id="sourceGrid" class="source-grid"></div>
+      <label class="toggle"><input type="checkbox" id="sysAudio"> Send my whole PC's audio instead of just FL Studio <span class="muted">(includes notifications, YouTube, etc.)</span></label>
+      <p class="muted" id="pickerAudioNote"></p>
+      <div class="row end">
+        <button class="ghost" id="pickerCancel">Cancel</button>
+        <button class="primary" id="pickerStart" disabled>Go Live</button>
+      </div>
+    </div>
+  </div>
+
+  <section id="comments" class="comments" hidden>
+    <div class="comments-head">
+      <h2>Comments on <span id="cmtTitle"></span></h2>
+      <label class="toggle"><input type="checkbox" id="cmtShowResolved"> show resolved</label>
+    </div>
+    <ul id="cmtList"></ul>
+    <form id="cmtForm" class="cmt-form">
+      <label class="toggle" title="Pin the comment to the current spot in the song"><input type="checkbox" id="cmtAtTime" checked> at <span id="cmtTime">0:00</span></label>
+      <input id="cmtText" maxlength="1000" placeholder="e.g. kick is too loud here" autocomplete="off">
+      <button class="primary">Comment</button>
+    </form>
+  </section>
+
+  <div id="followPanel" class="modal" hidden>
+    <div class="modal-box follow-box">
+      <div class="row"><h2 id="followTitle" style="flex:1"></h2><button class="ghost" id="followClose">Close</button></div>
+      <div class="follow-transport" id="followTransport"></div>
+      <div class="follow-grid" id="followGrid"></div>
+      <p class="muted" style="font-size:12px">Live from their FL Studio: the current pattern's step sequencer. Updates as they work.</p>
+    </div>
+  </div>
+
+  <div id="flSetup" class="modal" hidden>
+    <div class="modal-box">
+      <div class="row"><h2 style="flex:1">Follow-along with FL Studio</h2><button class="ghost" id="flSetupClose">Close</button></div>
+      <p class="muted">Lets friends see your tempo, play/stop, song position and step sequencer live, even without watching a stream. It only reads from FL Studio.</p>
+      <ul class="checklist" id="flChecklist"></ul>
+      <ol class="steps">
+        <li>Click <b>Install FL script</b> below (once).</li>
+        <li>Keep FL Collab running, then start (or restart) FL Studio.</li>
+        <li>In FL: <b>Options → MIDI settings</b>. Under <b>Input</b>, select <b>FL Collab</b>, set <b>Controller type</b> to <b>FL Collab (user)</b>, set <b>Port</b> to <b>200</b>, and make sure it's enabled.</li>
+        <li>Under <b>Output</b>, select <b>FL Collab</b> and set its <b>Port</b> to <b>200</b> too.</li>
+      </ol>
+      <div class="row end"><button id="flInstall" class="primary">Install FL script</button></div>
+    </div>
+  </div>
+
+  <footer id="player" class="player" hidden>
+    <button class="play" id="playBtn" title="Play / pause (Space)">▶</button>
+    <div class="track">
+      <div class="track-title"><span id="trackName"></span> <span class="muted" id="trackInfo"></span></div>
+      <div class="track-ab">
+        <button class="ghost tiny" id="prevVer" title="Older version (keeps your place in the song)">◀ older</button>
+        <button class="ghost tiny" id="nextVer" title="Newer version (keeps your place in the song)">newer ▶</button>
+      </div>
+    </div>
+    <canvas id="wave" class="wave" height="48" title="Click to jump. Yellow marks are comments."></canvas>
+    <div class="time" id="time">0:00 / 0:00</div>
+    <button class="ghost tiny" id="cmtToggle" title="Comments on this version">💬 0</button>
+    <button class="ghost tiny" id="closePlayer" title="Close player">✕</button>
+  </footer>
+
+  <script src="app.js"></script>
+  <script src="live.js"></script>
+  <script src="follow.js"></script>
+</body>
+</html>
